@@ -4,12 +4,16 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 
+
 import {
   getReports,
   getMisReportes,
+  getEntityReports,
+  getReportHistory,
   createReport,
   updateReportStatus
 } from '../controllers/reportController.js';
+
 
 import {
   verificarToken,
@@ -72,12 +76,27 @@ router.get('/', getReports);
 // Consulta privada: solo los reportes del usuario autenticado.
 router.get('/mine', verificarToken, getMisReportes);
 
+// Consulta privada: reportes asignados a la entidad autenticada.
+router.get(
+  '/entity',
+  verificarToken,
+  permitirRoles('entidad'),
+  getEntityReports
+);
+
 // Crear reporte: requiere iniciar sesión.
 router.post(
   '/',
   verificarToken,
   upload.single('evidencia'),
   createReport
+);
+
+router.get(
+  '/:id/history',
+  verificarToken,
+  permitirRoles('entidad', 'administrador'),
+  getReportHistory
 );
 
 // Actualizar estados: solo entidad o administrador.

@@ -12,7 +12,7 @@ import {
   Clock,
   Wrench
 } from "lucide-react";
-import { fetchReports, updateReportStatus } from "../services/api";
+import { fetchEntityReports, updateReportStatus } from "../services/api";
 
 export default function EntityPanel({ user, showToast }) {
   const [reports, setReports] = useState([]);
@@ -30,10 +30,12 @@ export default function EntityPanel({ user, showToast }) {
   const loadEntityReports = async () => {
     setLoading(true);
     try {
-      const data = await fetchReports();
-      setReports(Array.isArray(data) ? data : []);
+      const data = await fetchEntityReports();
+      setReports(Array.isArray(data?.reports) ? data.reports : []);
     } catch (error) {
-      if (showToast) showToast("Error al cargar los reportes", "error");
+      if (showToast) {
+        showToast(error.message || "Error al cargar los reportes de tu entidad", "error");
+      }
     } finally {
       setLoading(false);
     }
@@ -45,27 +47,31 @@ export default function EntityPanel({ user, showToast }) {
 
   const handleSelectReport = (report) => {
     setSelectedReport(report);
-    setNewStatus(report.estado || report.status || "Pendiente");
-    setTechnicianNote(report.observacionTecnica || report.notaTecnica || "");
+    setNewStatus(report.estado || "pendiente");
+    setTechnicianNote(
+      report.observacion_tecnica || report.observacionTecnica || ""
+    );
     setAssignedCrew(report.cuadrilla || "");
   };
 
   const handleSaveChanges = async (e) => {
     e.preventDefault();
-    if (!selectedReport) return;
+    if (!selectedReport?.id) return;
 
     setUpdating(true);
-    const reportId = selectedReport.id || selectedReport.codigo;
+    const reportId = selectedReport.id;
 
     try {
       await updateReportStatus(reportId, {
         estado: newStatus,
         observacion_tecnica: technicianNote,
         cuadrilla: assignedCrew,
-        entidadId: user?.id,
       });
 
-      if (showToast) showToast(`Reporte ${reportId} actualizado correctamente`, "success");
+      if (showToast) {
+        showToast(`Reporte ${reportId} actualizado correctamente`, "success");
+      }
+
       await loadEntityReports();
       setSelectedReport(null);
     } catch (error) {
@@ -75,27 +81,30 @@ export default function EntityPanel({ user, showToast }) {
     }
   };
 
+
   const filteredReports = reports.filter((rep) => {
-    const code = rep.codigo || rep.id || "";
-    const type = rep.tipo || rep.type || "";
-    const loc = rep.ubicacionTexto || rep.location || "";
-    const currentStatus = rep.estado || rep.status || "";
+    const code = String(rep.codigo || rep.id || "");
+    const type = String(rep.tipo || "");
+    const loc = String(rep.ubicacion_texto || rep.direccion || "");
+    const currentStatus = String(rep.estado || "");
+
+    const term = searchTerm.toLowerCase();
 
     const matchesSearch =
-      code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      type.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      loc.toLowerCase().includes(searchTerm.toLowerCase());
+      code.toLowerCase().includes(term) ||
+      type.toLowerCase().includes(term) ||
+      loc.toLowerCase().includes(term);
 
     const matchesFilter =
-      filterStatus === "Todos" ||
-      currentStatus.toLowerCase() === filterStatus.toLowerCase();
+      filterStatus === "Todos" || currentStatus === filterStatus;
 
     return matchesSearch && matchesFilter;
   });
 
+
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px', fontFamily: 'system-ui, -apple-system, sans-serif', color: '#1e293b' }}>
-      
+
       {/* Encabezado */}
       <div style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)',
@@ -182,15 +191,17 @@ export default function EntityPanel({ user, showToast }) {
           }}
         >
           <option value="Todos">Todos los Estados</option>
-          <option value="Pendiente">Pendientes</option>
-          <option value="En proceso">En proceso</option>
-          <option value="Resuelto">Resueltos</option>
+          <option value="pendiente">Pendientes</option>
+          <option value="asignado">Asignados</option>
+          <option value="en_proceso">En proceso</option>
+          <option value="resuelto">Resueltos</option>
+          <option value="rechazado">Rechazados</option>
         </select>
       </div>
 
       {/* Grid de 2 Columnas */}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.8fr) minmax(320px, 1.2fr)', gap: '24px', alignItems: 'start' }}>
-        
+
         {/* Columna Izquierda: Lista */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {loading ? (
@@ -252,7 +263,7 @@ export default function EntityPanel({ user, showToast }) {
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b', fontWeight: '500', borderTop: '1px solid #f1f5f9', paddingTop: '10px' }}>
                     <MapPin size={14} color="#ef4444" />
-                    <span>{rep.ubicacionTexto || rep.location || "Ubicación sin registrar"}</span>
+                    <span>{rep.ubicacion_texto || rep.direccion || "Ubicación sin registrar"}</span>
                   </div>
                 </div>
               );
@@ -294,9 +305,11 @@ export default function EntityPanel({ user, showToast }) {
                   onChange={(e) => setNewStatus(e.target.value)}
                   style={{ width: '100%', padding: '12px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', fontSize: '14px', fontWeight: '700', color: '#0f172a', outline: 'none' }}
                 >
-                  <option value="Pendiente">Pendiente</option>
-                  <option value="En proceso">En proceso</option>
-                  <option value="Resuelto">Resuelto</option>
+                  <option value="pendiente">Pendiente</option>
+                  <option value="asignado">Asignado</option>
+                  <option value="en_proceso">En proceso</option>
+                  <option value="resuelto">Resuelto</option>
+                  <option value="rechazado">Rechazado</option>
                 </select>
               </div>
 

@@ -16,25 +16,6 @@ import ReportsMap from "./ReportsMap";
 
 const BACKEND_URL = "http://localhost:5000";
 
-const initialReportsFallback = [
-  {
-    id: "REP-001",
-    codigo: "REP-001",
-    type: "Hueco",
-    tipo: "Hueco",
-    description: "Daño considerable en la calzada que dificulta el tránsito.",
-    descripcion: "Daño considerable en la calzada que dificulta el tránsito.",
-    location: "Carrera 7 con Calle 72",
-    ubicacionTexto: "Carrera 7 con Calle 72",
-    latitud: 4.6533,
-    longitud: -74.0542,
-    status: "En proceso",
-    estado: "En proceso",
-    date: "2026-08-02",
-    creadoEn: "2026-08-02",
-  },
-];
-
 function Reports({ navigateTo, reports: parentReports = [], showToast }) {
   const [reportsList, setReportsList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -47,28 +28,29 @@ function Reports({ navigateTo, reports: parentReports = [], showToast }) {
   // Obtener los reportes desde el backend al cargar el componente
   useEffect(() => {
     let isMounted = true;
+
     const loadReports = async () => {
       setLoading(true);
+
       try {
         const data = await fetchReports();
+
         if (isMounted) {
-          if (Array.isArray(data) && data.length > 0) {
-            setReportsList(data);
-          } else if (parentReports.length > 0) {
-            setReportsList(parentReports);
-          } else {
-            setReportsList(initialReportsFallback);
-          }
+          setReportsList(
+            Array.isArray(data?.reports) ? data.reports : []
+          );
         }
       } catch (error) {
         if (isMounted) {
-          if (parentReports.length > 0) {
-            setReportsList(parentReports);
-          } else {
-            setReportsList(initialReportsFallback);
-          }
+          setReportsList(
+            Array.isArray(parentReports) ? parentReports : []
+          );
+
           if (showToast) {
-            showToast("No se pudo cargar la lista actualizada de reportes", "error");
+            showToast(
+              "No se pudieron cargar los reportes públicos.",
+              "error"
+            );
           }
         }
       } finally {
@@ -77,10 +59,11 @@ function Reports({ navigateTo, reports: parentReports = [], showToast }) {
     };
 
     loadReports();
+
     return () => {
       isMounted = false;
     };
-  }, [parentReports, showToast]);
+  }, []);
 
   // Helpers para manejar archivos multimedia (imágenes o videos)
   const getMediaUrl = (url) => {
@@ -97,23 +80,28 @@ function Reports({ navigateTo, reports: parentReports = [], showToast }) {
 
   const filteredReports = useMemo(() => {
     return reportsList.filter((report) => {
-      const code = report.codigo || report.code || report.id || "";
-      const type = report.tipo || report.type || "";
-      const location = report.ubicacionTexto || report.location || "";
-      const currentStatus = report.estado || report.status || "";
+      const code = String(report.codigo || report.code || report.id || "");
+      const type = String(report.tipo || report.type || "");
+      const location = String(
+        report.ubicacion_texto || report.direccion || ""
+      );
+      const currentStatus = String(report.estado || report.status || "");
+
+      const searchText = search.toLowerCase();
 
       const matchesSearch =
-        code.toLowerCase().includes(search.toLowerCase()) ||
-        type.toLowerCase().includes(search.toLowerCase()) ||
-        location.toLowerCase().includes(search.toLowerCase());
+        code.toLowerCase().includes(searchText) ||
+        type.toLowerCase().includes(searchText) ||
+        location.toLowerCase().includes(searchText);
 
       const matchesStatus =
         status === "Todos" ||
-        currentStatus.toLowerCase() === status.toLowerCase();
+        currentStatus.toLowerCase().replace("_", " ") === status.toLowerCase();
 
       return matchesSearch && matchesStatus;
     });
   }, [reportsList, search, status]);
+
 
   const optimizeReport = async (report) => {
     setAiLoading(true);
@@ -244,7 +232,6 @@ Ubicación: ${repLoc}
             const reportLoc = report.ubicacionTexto || report.location || report.ubicacion_texto || "Bogotá, Colombia";
             const reportStatus = report.estado || report.status || "pendiente";
             const reportDate = report.creadoEn || report.date || report.created_at || "Reciente";
-            const reportCitizen = report.ciudadanoNombre || report.ciudadano_nombre;
 
             return (
               <article key={report.id || reportCode} className="report-card">
@@ -278,12 +265,7 @@ Ubicación: ${repLoc}
                     <span>{reportDate}</span>
                   </div>
 
-                  {reportCitizen && (
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      <User className="h-4 w-4 shrink-0 text-slate-400" />
-                      <span>{reportCitizen}</span>
-                    </div>
-                  )}
+
                 </div>
 
                 {/* Evidencia Multimedia (Video o Foto) */}

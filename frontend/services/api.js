@@ -1,20 +1,21 @@
-const API_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api`;
 
-// Helper para validar si la respuesta es JSON antes de parsearla
+const API_URL = `${(import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '')}/api`;
+
 const handleResponse = async (response, fallbackErrorMsg) => {
-  const contentType = response.headers.get("content-type");
+  const contentType = response.headers.get('content-type');
 
-  if (!contentType || !contentType.includes("application/json")) {
+  if (!contentType || !contentType.includes('application/json')) {
     if (response.status === 413) {
-      throw new Error("El archivo es demasiado pesado para el servidor. Intenta con un archivo más liviano.");
+      throw new Error('El archivo es demasiado pesado para el servidor.');
     }
     if (response.status === 404) {
-      throw new Error(`Ruta no encontrada (404) en ${response.url}. Revisa la URL del backend.`);
+      throw new Error(`Ruta no encontrada (404): ${response.url}`);
     }
-    throw new Error(`Error del servidor (${response.status}). Verifica que el backend esté corriendo.`);
+    throw new Error(`Error del servidor (${response.status}).`);
   }
 
   const data = await response.json();
+
   if (!response.ok) {
     throw new Error(data.message || data.error || fallbackErrorMsg);
   }
@@ -22,20 +23,31 @@ const handleResponse = async (response, fallbackErrorMsg) => {
   return data;
 };
 
-// Obtener headers de petición incluyendo el Bearer Token si el usuario ha iniciado sesión
 const getHeaders = (isFormData = false) => {
-  const token = localStorage.getItem("token");
+  const token = localStorage.getItem('token');
   const headers = {};
 
   if (!isFormData) {
-    headers["Content-Type"] = "application/json";
+    headers['Content-Type'] = 'application/json';
   }
 
   if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
+    headers.Authorization = `Bearer ${token}`;
   }
 
   return headers;
+};
+
+const request = async (path, options = {}, errorMessage = 'Error en la solicitud') => {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      ...getHeaders(options.body instanceof FormData),
+      ...options.headers,
+    },
+  });
+
+  return handleResponse(response, errorMessage);
 };
 
 // -------------------------------------------------------------------------
@@ -43,18 +55,15 @@ const getHeaders = (isFormData = false) => {
 // -------------------------------------------------------------------------
 
 export const loginUser = async (credentials) => {
-  const response = await fetch(`${API_URL}/auth/login`, {
-    method: "POST",
-    headers: getHeaders(),
+  const data = await request('/auth/login', {
+    method: 'POST',
     body: JSON.stringify(credentials),
-  });
-
-  const data = await handleResponse(response, "Error al iniciar sesión");
+  }, 'Error al iniciar sesión');
 
   if (data.token) {
-    localStorage.setItem("token", data.token);
+    localStorage.setItem('token', data.token);
     if (data.user) {
-      localStorage.setItem("user", JSON.stringify(data.user));
+      localStorage.setItem('user', JSON.stringify(data.user));
     }
   }
 
@@ -66,25 +75,69 @@ export const registerUser = async (userData) => {
     nombre: userData.name || userData.nombre,
     email: userData.email,
     password: userData.password || userData.contrasena,
-    rol: userData.role || userData.rol || "ciudadano",
+    rol: 'ciudadano',
   };
 
-  const response = await fetch(`${API_URL}/auth/register`, {
-    method: "POST",
-    headers: getHeaders(),
+  const data = await request('/auth/register', {
+    method: 'POST',
     body: JSON.stringify(payload),
-  });
-
-  const data = await handleResponse(response, "Error al registrarse");
+  }, 'Error al registrarse');
 
   if (data.token) {
-    localStorage.setItem("token", data.token);
+    localStorage.setItem('token', data.token);
     if (data.user) {
-      localStorage.setItem("user", JSON.stringify(data.user));
+      localStorage.setItem('user', JSON.stringify(data.user));
     }
   }
 
   return data;
+};
+
+export const getProfile = async () => {
+  return request('/auth/me', {}, 'Error al consultar el perfil');
+};
+
+export const logoutUser = () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+};
+
+// -------------------------------------------------------------------------
+// SOLICITUDES PÚBLICAS DE ENTIDADES
+// -------------------------------------------------------------------------
+
+export const createEntityApplication = async (applicationData) => {
+  return request('/admin/solicitudes-entidad', {
+    method: 'POST',
+    body: JSON.stringify(applicationData),
+  }, 'No se pudo enviar la solicitud de entidad');
+};
+
+// -------------------------------------------------------------------------
+// ADMINISTRACIÓN DE SOLICITUDES DE ENTIDADES
+// -------------------------------------------------------------------------
+
+export const fetchEntityApplications = async (estado = '') => {
+  const query = estado
+    ? `?estado=${encodeURIComponent(estado)}`
+    : '';
+
+  return request(`/admin/solicitudes-entidad${query}`, {},
+    'Error al consultar las solicitudes de entidades');
+};
+
+export const approveEntityApplication = async (applicationId) => {
+  return request(`/admin/solicitudes-entidad/${applicationId}/aprobar`, {
+    method: 'PATCH',
+    body: JSON.stringify({}),
+  }, 'No se pudo aprobar la solicitud');
+};
+
+export const rejectEntityApplication = async (applicationId, observaciones) => {
+  return request(`/admin/solicitudes-entidad/${applicationId}/rechazar`, {
+    method: 'PATCH',
+    body: JSON.stringify({ observaciones }),
+  }, 'No se pudo rechazar la solicitud');
 };
 
 // -------------------------------------------------------------------------
@@ -92,68 +145,66 @@ export const registerUser = async (userData) => {
 // -------------------------------------------------------------------------
 
 export const fetchUsers = async () => {
-  try {
-    const response = await fetch(`${API_URL}/admin/users`, {
-      headers: getHeaders(),
-    });
-    return await handleResponse(response, "Error al obtener la lista de usuarios");
-  } catch (error) {
-    console.error("Error en fetchUsers:", error);
-    throw error;
-  }
+  return request('/admin/usuarios', {},
+    'Error al obtener la lista de usuarios');
 };
 
-export const updateUserRole = async (userId, newRole) => {
-  try {
-    const response = await fetch(`${API_URL}/admin/users/${userId}/role`, {
-      method: "PATCH",
-      headers: getHeaders(),
-      body: JSON.stringify({ role: newRole }),
-    });
-    return await handleResponse(response, "Error al actualizar el rol del usuario");
-  } catch (error) {
-    console.error("Error en updateUserRole:", error);
-    throw error;
-  }
+export const updateUserRole = async (userId, newRole, entityId = null) => {
+  return request(`/admin/usuarios/${userId}/rol`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      rol: newRole,
+      entidad_id: entityId,
+    }),
+  }, 'Error al actualizar el rol del usuario');
+};
+
+export const updateUserStatus = async (userId, estado) => {
+  return request(`/admin/usuarios/${userId}/estado`, {
+    method: 'PATCH',
+    body: JSON.stringify({ estado }),
+  }, 'Error al actualizar el estado del usuario');
 };
 
 // -------------------------------------------------------------------------
-// GESTIÓN DE REPORTES
+// REPORTES
 // -------------------------------------------------------------------------
 
 export const fetchReports = async () => {
-  const response = await fetch(`${API_URL}/reports`, {
-    headers: getHeaders(),
-  });
+  return request('/reports', {}, 'Error al consultar los reportes');
+};
 
-  return await handleResponse(response, "Error al consultar los reportes");
+export const fetchMyReports = async () => {
+  return request('/reports/mine', {}, 'Error al consultar tus reportes');
 };
 
 export const createReport = async (reportData) => {
-  const isFormData = reportData instanceof FormData;
-
-  const response = await fetch(`${API_URL}/reports`, {
-    method: "POST",
-    headers: getHeaders(isFormData),
-    body: isFormData ? reportData : JSON.stringify(reportData),
-  });
-
-  return await handleResponse(response, "Error al registrar el reporte");
+  return request('/reports', {
+    method: 'POST',
+    body: reportData,
+  }, 'Error al registrar el reporte');
 };
 
 export const updateReportStatus = async (reportId, statusData) => {
-  try {
-    const response = await fetch(`${API_URL}/reports/${reportId}/status`, {
-      method: "PATCH",
-      headers: getHeaders(),
-      body: JSON.stringify(statusData),
-    });
-
-    return await handleResponse(response, "No se pudo actualizar el estado del reporte");
-  } catch (error) {
-    console.error("Error al actualizar el reporte:", error);
-    throw error;
-  }
+  return request(`/reports/${reportId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify(statusData),
+  }, 'No se pudo actualizar el estado del reporte');
 };
 
 export const createReportAPI = createReport;
+
+export const fetchEntityReports = async () =>
+  request(
+    '/reports/entity',
+    {},
+    'Error al consultar los reportes de tu entidad'
+  );
+
+export const fetchReportHistory = async (reportId) => {
+  return request(
+    `/reports/${encodeURIComponent(reportId)}/history`,
+    {},
+    'Error al consultar el historial del reporte'
+  );
+};

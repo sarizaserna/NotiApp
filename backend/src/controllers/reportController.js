@@ -144,6 +144,160 @@ export const getMisReportes = async (req, res) => {
   }
 };
 
+
+// GET /api/reports/entity
+// Consulta exclusivamente los reportes asignados a la entidad del usuario.
+export const getEntityReports = async (req, res) => {
+  try {
+    const usuario = await pool.query(
+      `SELECT entidad_id
+       FROM usuarios
+       WHERE id = $1
+         AND rol = 'entidad'
+         AND estado = 'activo'`,
+      [req.user.id]
+    );
+
+    if (
+      usuario.rowCount === 0 ||
+      usuario.rows[0].entidad_id === null
+    ) {
+      return res.status(403).json({
+        message: 'Tu cuenta no tiene una entidad activa asignada.'
+      });
+    }
+
+    const entidadId = usuario.rows[0].entidad_id;
+
+    const resultado = await pool.query(
+      `${consultaBase}
+       WHERE r.entidad_id = $1
+       ORDER BY r.creado_en DESC`,
+      [entidadId]
+    );
+
+    return res.json({
+      reports: resultado.rows.map(formatearReporte)
+    });
+  } catch (error) {
+    console.error('Error consultando reportes de entidad:', error.message);
+
+    return res.status(500).json({
+      message: 'No fue posible consultar los reportes de tu entidad.'
+    });
+  }
+};
+
+
+export const getReportHistory = async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+
+    if (!id) {
+      return res.status(400).json({
+        message: 'Debes indicar un reporte.'
+      });
+    }
+
+    const usuario = await pool.query(
+      `SELECT rol, entidad_id
+       FROM usuarios
+       WHERE id = $1
+         AND estado = 'activo'
+       LIMIT 1`,
+      [req.user.id]
+    );
+
+    if (usuario.rowCount === 0) {
+      return res.status(403).json({
+        message: 'Tu cuenta no está activa.'
+      });
+    }
+
+    const datosUsuario = usuario.rows[0];
+
+    if (datosUsuario.rol !== req.user.rol) {
+      return res.status(403).json({
+        message: 'Tu sesión ya no tiene los permisos actuales.'
+      });
+    }
+
+    if (!['administrador', 'entidad'].includes(datosUsuario.rol)) {
+      return res.status(403).json({
+        message: 'No tienes permisos para consultar este historial.'
+      });
+    }
+
+    if (
+      datosUsuario.rol === 'entidad' &&
+      datosUsuario.entidad_id === null
+    ) {
+      return res.status(403).json({
+        message: 'Tu cuenta no tiene una entidad asignada.'
+      });
+    }
+
+    const esNumerico = /^\d+$/.test(id);
+
+    const condicion = esNumerico
+      ? 'r.id = $1'
+      : '(r.codigo = $1 OR r.codigo_reporte = $1)';
+
+    const valores = [id];
+    let condicionEntidad = '';
+
+    if (datosUsuario.rol === 'entidad') {
+      valores.push(datosUsuario.entidad_id);
+      condicionEntidad = `AND r.entidad_id = $${valores.length}`;
+    }
+
+    const reporte = await pool.query(
+      `SELECT r.id
+       FROM reportes r
+       WHERE ${condicion}
+       ${condicionEntidad}
+       LIMIT 1`,
+      valores
+    );
+
+    if (reporte.rowCount === 0) {
+      return res.status(404).json({
+        message: 'No se encontró el reporte o no tienes acceso a él.'
+      });
+    }
+
+    const historial = await pool.query(
+      `SELECT
+         h.id,
+         h.reporte_id,
+         h.estado_anterior,
+         h.estado_nuevo,
+         h.cambiado_por,
+         h.nota,
+         h.cambiado_en,
+         u.nombre_completo AS nombre_responsable
+       FROM historial_estados_reporte h
+       LEFT JOIN usuarios u ON u.id = h.cambiado_por
+       WHERE h.reporte_id = $1
+       ORDER BY h.cambiado_en DESC`,
+      [reporte.rows[0].id]
+    );
+
+    return res.json({
+      history: historial.rows
+    });
+
+  } catch (error) {
+    console.error('Error consultando historial:', error.message);
+
+    return res.status(500).json({
+      message: 'No fue posible consultar el historial del reporte.'
+    });
+  }
+};
+
+
+
 // POST /api/reports
 // El ciudadano se toma exclusivamente del token, nunca del formulario.
 export const createReport = async (req, res) => {
@@ -297,9 +451,14 @@ export const createReport = async (req, res) => {
 // PATCH /api/reports/:id/status
 // La ruta ya exige rol entidad o administrador.
 // Además, una entidad solo puede actualizar reportes de su entidad.
+
 export const updateReportStatus = async (req, res) => {
+  const client = await pool.connect();
+  let transaccionIniciada = false;
+
   try {
     const id = String(req.params.id || '').trim();
+
     const estado = normalizarTexto(
       req.body.estado ?? req.body.status
     ).toLowerCase();
@@ -322,57 +481,105 @@ export const updateReportStatus = async (req, res) => {
       });
     }
 
+    if (observacion.length > 5000 || cuadrilla.length > 250) {
+      return res.status(400).json({
+        message: 'La observación o el nombre de la cuadrilla son demasiado largos.'
+      });
+    }
+
+    // Consultar los permisos actuales del usuario.
+    const usuarioActual = await client.query(
+      `SELECT rol, entidad_id
+       FROM usuarios
+       WHERE id = $1
+         AND estado = 'activo'
+       LIMIT 1`,
+      [req.user.id]
+    );
+
+    if (usuarioActual.rowCount === 0) {
+      return res.status(403).json({
+        message: 'Tu cuenta no está activa.'
+      });
+    }
+
+    const datosUsuario = usuarioActual.rows[0];
+
+    if (datosUsuario.rol !== req.user.rol) {
+      return res.status(403).json({
+        message: 'Tu sesión ya no tiene los permisos actuales.'
+      });
+    }
+
     let entidadId = null;
 
-    if (req.user.rol === 'entidad') {
-      const usuario = await pool.query(
-        'SELECT entidad_id FROM usuarios WHERE id = $1 AND estado = $2',
-        [req.user.id, 'activo']
-      );
-
-      if (
-        usuario.rowCount === 0 ||
-        usuario.rows[0].entidad_id === null
-      ) {
+    if (datosUsuario.rol === 'entidad') {
+      if (datosUsuario.entidad_id === null) {
         return res.status(403).json({
           message: 'Tu cuenta no tiene una entidad asignada.'
         });
       }
 
-      entidadId = usuario.rows[0].entidad_id;
+      entidadId = datosUsuario.entidad_id;
+    } else if (datosUsuario.rol !== 'administrador') {
+      return res.status(403).json({
+        message: 'No tienes permisos para actualizar reportes.'
+      });
     }
 
+    await client.query('BEGIN');
+    transaccionIniciada = true;
+
+    // Identificar el reporte y bloquearlo durante la transacción.
     const esNumerico = /^\d+$/.test(id);
 
-    const valores = [
-      estado,
-      cuadrilla || null,
-      observacion || null
-    ];
+    const valores = [id];
 
     let condicionIdentificador;
+
     if (esNumerico) {
-      valores.push(id);
-      condicionIdentificador = `id = $${valores.length}`;
+      condicionIdentificador = 'id = $1';
     } else {
-      valores.push(id);
-      condicionIdentificador = `(codigo = $${valores.length} OR codigo_reporte = $${valores.length})`;
+      condicionIdentificador =
+        '(codigo = $1 OR codigo_reporte = $1)';
     }
 
     let condicionEntidad = '';
+
     if (entidadId !== null) {
       valores.push(entidadId);
       condicionEntidad = ` AND entidad_id = $${valores.length}`;
     }
 
-    const resultado = await pool.query(
+    const reporteActual = await client.query(
+      `SELECT id, estado
+       FROM reportes
+       WHERE ${condicionIdentificador}${condicionEntidad}
+       FOR UPDATE`,
+      valores
+    );
+
+    if (reporteActual.rowCount === 0) {
+      await client.query('ROLLBACK');
+      transaccionIniciada = false;
+
+      return res.status(404).json({
+        message: 'No se encontró el reporte o no pertenece a tu entidad.'
+      });
+    }
+
+    const reporte = reporteActual.rows[0];
+    const estadoAnterior = reporte.estado;
+
+    // Actualizar el reporte.
+    const resultado = await client.query(
       `UPDATE reportes
        SET
          estado = $1::estado_reporte,
          cuadrilla = COALESCE($2, cuadrilla),
          observacion_tecnica = COALESCE($3, observacion_tecnica),
          actualizado_en = NOW()
-       WHERE ${condicionIdentificador}${condicionEntidad}
+       WHERE id = $4
        RETURNING
          id,
          codigo,
@@ -393,24 +600,62 @@ export const updateReportStatus = async (req, res) => {
          es_duplicado,
          creado_en,
          actualizado_en`,
-      valores
+      [
+        estado,
+        cuadrilla || null,
+        observacion || null,
+        reporte.id
+      ]
     );
 
-    if (resultado.rowCount === 0) {
-      return res.status(404).json({
-        message: 'No se encontró el reporte o no pertenece a tu entidad.'
+    // Registrar únicamente los cambios reales de estado.
+    if (estadoAnterior !== estado) {
+      await client.query(
+        `INSERT INTO historial_estados_reporte (
+          reporte_id,
+          estado_anterior,
+          estado_nuevo,
+          cambiado_por,
+          nota,
+          cambiado_en
+        )
+        VALUES ($1, $2::estado_reporte, $3::estado_reporte, $4, $5, NOW())`,
+        [
+          reporte.id,
+          estadoAnterior,
+          estado,
+          req.user.id,
+          observacion || null
+        ]
+      );
+    }
+
+    await client.query('COMMIT');
+    transaccionIniciada = false;
+
+    return res.json({
+      message: 'Reporte actualizado correctamente y su historial fue registrado.',
+      report: formatearReporte(resultado.rows[0])
+    });
+
+  } catch (error) {
+    if (transaccionIniciada) {
+      await client.query('ROLLBACK');
+    }
+
+    console.error('Error actualizando reporte:', error.message);
+
+    if (error.code === '22P02') {
+      return res.status(400).json({
+        message: 'Uno de los valores enviados no es válido.'
       });
     }
 
-    return res.json({
-      message: 'Estado del reporte actualizado correctamente.',
-      report: formatearReporte(resultado.rows[0])
-    });
-  } catch (error) {
-    console.error('Error actualizando reporte:', error.message);
-
     return res.status(500).json({
-      message: 'No fue posible actualizar el estado del reporte.'
+      message: 'No fue posible actualizar el reporte y su historial.'
     });
+
+  } finally {
+    client.release();
   }
 };
