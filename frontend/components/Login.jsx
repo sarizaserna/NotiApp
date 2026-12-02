@@ -1,28 +1,30 @@
+
 import React, { useState } from "react";
 import { loginUser } from "../services/api";
 
 export default function Login({ onLogin, navigateTo, showToast }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("ciudadano"); // "ciudadano", "entidad", "administrador"
+  const [showPassword, setShowPassword] = useState(false);
+  const [role, setRole] = useState("ciudadano");
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!email.trim() || !password.trim()) {
-      showToast ? showToast("Por favor ingresa correo y contraseña", "error") : alert("Por favor ingresa correo y contraseña");
+      showToast
+        ? showToast("Por favor ingresa correo y contraseña", "error")
+        : alert("Por favor ingresa correo y contraseña");
       return;
     }
 
     setLoading(true);
     try {
-      // Normalizar el rol para asegurar compatibilidad exacta con PostgreSQL ("administrador")
       const roleToSend = role === "admin" ? "administrador" : role;
-      
+
       const response = await loginUser({ email, password, role: roleToSend });
-      
-      // Normalizar datos por si PostgreSQL devuelve 'rol' en vez de 'role' o 'nombre' en vez de 'name'
+
       const userObj = response.user || response;
       const normalizedUser = {
         ...userObj,
@@ -30,7 +32,6 @@ export default function Login({ onLogin, navigateTo, showToast }) {
         name: userObj.name || userObj.nombre || "Usuario",
       };
 
-      // Notificar a App.jsx pasándole el usuario autenticado
       if (onLogin) {
         onLogin(normalizedUser);
       }
@@ -47,11 +48,11 @@ export default function Login({ onLogin, navigateTo, showToast }) {
 
   return (
     <div style={{ maxWidth: "440px", margin: "40px auto", padding: "32px 24px", backgroundColor: "#ffffff", borderRadius: "20px", border: "1px solid #e2e8f0", boxShadow: "0 4px 12px rgba(0,0,0,0.05)", fontFamily: "sans-serif" }}>
-      
+
       <h2 style={{ fontSize: "28px", fontWeight: "bold", textAlign: "center", color: "#000000", margin: "0 0 8px 0" }}>
         Iniciar Sesión
       </h2>
-      
+
       <p style={{ textAlign: "center", color: "#64748b", fontSize: "15px", margin: "0 0 24px 0" }}>
         Accede a tu cuenta de NotiApp Bogotá
       </p>
@@ -117,6 +118,7 @@ export default function Login({ onLogin, navigateTo, showToast }) {
       </div>
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+
         <div>
           <label style={{ display: "block", fontSize: "14px", fontWeight: "bold", color: "#1e293b", marginBottom: "6px" }}>
             Correo electrónico
@@ -134,24 +136,100 @@ export default function Login({ onLogin, navigateTo, showToast }) {
           <label style={{ display: "block", fontSize: "14px", fontWeight: "bold", color: "#1e293b", marginBottom: "6px" }}>
             Contraseña
           </label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            style={{ width: "100%", padding: "12px", borderRadius: "10px", border: "1px solid #cbd5e1", boxSizing: "border-box", fontSize: "14px", outline: "none" }}
-          />
+
+          <div style={{ position: "relative" }}>
+            <input
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              style={{
+                width: "100%",
+                padding: "12px 44px 12px 12px",
+                borderRadius: "10px",
+                border: "1px solid #cbd5e1",
+                boxSizing: "border-box",
+                fontSize: "14px",
+                outline: "none"
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              aria-pressed={showPassword}
+              title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              style={{
+                position: "absolute",
+                right: "12px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                padding: "4px",
+                color: "#64748b",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center"
+              }}
+            >
+              {showPassword ? (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 3l18 18" />
+                  <path d="M10.6 10.6a2 2 0 002.8 2.8" />
+                  <path d="M9.9 5.2A10.8 10.8 0 0112 5c5 0 9 7 9 7a15.5 15.5 0 01-3 3.8" />
+                  <path d="M6.2 6.2C3.5 8 2 12 2 12s4 7 10 7a9.8 9.8 0 004.1-.9" />
+                </svg>
+              ) : (
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              )}
+            </button>
+          </div>
         </div>
 
-        <div style={{ textAlign: "right" }}>
-          <button
-            type="button"
-            onClick={() => showToast && showToast("Enlace de recuperación enviado a tu correo", "info")}
-            style={{ background: "none", border: "none", color: "#0265d2", fontSize: "13px", fontWeight: "600", cursor: "pointer" }}
-          >
-            ¿Olvidaste tu contraseña?
-          </button>
-        </div>
+        {role === "ciudadano" && (
+          <div style={{ textAlign: "right" }}>
+            <button
+              type="button"
+              onClick={() => showToast && showToast("Enlace de recuperación enviado a tu correo", "info")}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#0265d2",
+                fontSize: "13px",
+                fontWeight: "600",
+                cursor: "pointer"
+              }}
+            >
+              ¿Olvidaste tu contraseña?
+            </button>
+          </div>
+        )}
 
         <button
           type="submit"
