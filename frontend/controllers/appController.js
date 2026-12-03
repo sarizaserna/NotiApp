@@ -241,7 +241,6 @@ export function navigateTo(view) {
     "home",
     "report",
     "consult",
-    "chat",
     "dashboard",
     "tech",
     "admin",

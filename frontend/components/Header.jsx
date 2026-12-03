@@ -75,10 +75,6 @@ export default function Header({ user = null, onLogout = () => {}, onNavigate = 
             </button>
           )}
 
-          <button onClick={() => onNavigate("chat")} style={{ backgroundColor: "#004899", border: "none", color: "#ffffff", padding: "6px 12px", borderRadius: "8px", cursor: "pointer", fontWeight: "500", fontSize: "14px" }}>
-            ✨ NotiBot IA
-          </button>
-
           {/* INFORMACIÓN DE USUARIO O SESIÓN */}
           {Boolean(user) ? (
             <div style={{ display: "flex", alignItems: "center", gap: "12px", marginLeft: "12px" }}>

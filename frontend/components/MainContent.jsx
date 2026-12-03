@@ -1,4 +1,4 @@
-import React from "react"; // <--- ESTA LÍNEA ES LA QUE FALTA
+import React from "react";
 
 export default function MainContent({ onNavigate, darkMode, setDarkMode }) {
   return (
@@ -110,8 +110,8 @@ export default function MainContent({ onNavigate, darkMode, setDarkMode }) {
               <div style={{ fontSize: "11px", color: darkMode ? "#94a3b8" : "#64748b", marginTop: "2px" }}>Disponible</div>
             </div>
             <div>
-              <div style={{ fontSize: "16px", fontWeight: "bold", color: "#0265d2" }}>IA</div>
-              <div style={{ fontSize: "11px", color: darkMode ? "#94a3b8" : "#64748b", marginTop: "2px" }}>Asistencia</div>
+              <div style={{ fontSize: "16px", fontWeight: "bold", color: "#0265d2" }}>100%</div>
+              <div style={{ fontSize: "11px", color: darkMode ? "#94a3b8" : "#64748b", marginTop: "2px" }}>En línea</div>
             </div>
             <div>
               <div style={{ fontSize: "16px", fontWeight: "bold", color: "#0265d2" }}>BOG</div>
