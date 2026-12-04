@@ -303,12 +303,7 @@ const ReportForm = ({ onReportCreated, onNavigate }) => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>Descripción del daño</label>
-              <button type="button" onClick={() => onNavigate && onNavigate("chat")} style={{ background: 'none', border: 'none', color: '#0265d2', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
-                ✨ Redactar con NotiBot IA
-              </button>
-            </div>
+            <label style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>Descripción del daño</label>
             <textarea name="descripcion" rows="3" placeholder="Escribe brevemente la afectación..." value={formData.descripcion} onChange={handleChange} style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', color: '#334155', resize: 'none', boxSizing: 'border-box' }} />
           </div>
 
