@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import {
   fetchUsers,
@@ -35,6 +34,13 @@ export default function AdminPanel({
   const [filterRole, setFilterRole] = useState('todos');
   const [rejectionNotes, setRejectionNotes] = useState({});
   const [processingId, setProcessingId] = useState(null);
+
+  // Estado para el modal de confirmación bonito
+  const [confirmModal, setConfirmModal] = useState({
+    open: false,
+    type: null, // 'approve' | 'reject'
+    application: null,
+  });
 
   const [announcementTitle, setAnnouncementTitle] = useState(
     maintenanceNotice?.title || ''
@@ -127,29 +133,17 @@ export default function AdminPanel({
     }
   };
 
-  const handleApprove = async (application) => {
-    const confirmed = window.confirm(
-      `¿Aprobar la solicitud de ${application.nombre_entidad}? Se creará la entidad y su cuenta de acceso.`
-    );
-
-    if (!confirmed) return;
-
-    try {
-      setProcessingId(application.id);
-
-      await approveEntityApplication(application.id);
-
-      notify('Solicitud aprobada y cuenta de entidad creada.', 'success');
-
-      await Promise.all([loadApplications(), loadUsersList()]);
-    } catch (error) {
-      notify(error.message || 'No se pudo aprobar la solicitud.', 'error');
-    } finally {
-      setProcessingId(null);
-    }
+  // Abre el modal bonito para aprobar
+  const handleApprove = (application) => {
+    setConfirmModal({
+      open: true,
+      type: 'approve',
+      application,
+    });
   };
 
-  const handleReject = async (application) => {
+  // Valida el motivo y abre el modal bonito para rechazar
+  const handleReject = (application) => {
     const observaciones = (rejectionNotes[application.id] || '').trim();
 
     if (!observaciones) {
@@ -157,29 +151,50 @@ export default function AdminPanel({
       return;
     }
 
-    const confirmed = window.confirm(
-      `¿Rechazar la solicitud de ${application.nombre_entidad}?`
-    );
+    setConfirmModal({
+      open: true,
+      type: 'reject',
+      application,
+    });
+  };
 
-    if (!confirmed) return;
+  const closeConfirmModal = () => {
+    setConfirmModal({ open: false, type: null, application: null });
+  };
 
-    try {
-      setProcessingId(application.id);
+  const executeConfirmAction = async () => {
+    const { type, application } = confirmModal;
+    if (!application) return;
 
-      await rejectEntityApplication(application.id, observaciones);
+    closeConfirmModal();
 
-      notify('Solicitud rechazada.', 'success');
-
-      setRejectionNotes((prev) => ({
-        ...prev,
-        [application.id]: '',
-      }));
-
-      await loadApplications();
-    } catch (error) {
-      notify(error.message || 'No se pudo rechazar la solicitud.', 'error');
-    } finally {
-      setProcessingId(null);
+    if (type === 'approve') {
+      try {
+        setProcessingId(application.id);
+        await approveEntityApplication(application.id);
+        notify('Solicitud aprobada y cuenta de entidad creada.', 'success');
+        await Promise.all([loadApplications(), loadUsersList()]);
+      } catch (error) {
+        notify(error.message || 'No se pudo aprobar la solicitud.', 'error');
+      } finally {
+        setProcessingId(null);
+      }
+    } else if (type === 'reject') {
+      const observaciones = (rejectionNotes[application.id] || '').trim();
+      try {
+        setProcessingId(application.id);
+        await rejectEntityApplication(application.id, observaciones);
+        notify('Solicitud rechazada.', 'success');
+        setRejectionNotes((prev) => ({
+          ...prev,
+          [application.id]: '',
+        }));
+        await loadApplications();
+      } catch (error) {
+        notify(error.message || 'No se pudo rechazar la solicitud.', 'error');
+      } finally {
+        setProcessingId(null);
+      }
     }
   };
 
@@ -557,6 +572,77 @@ export default function AdminPanel({
           </div>
         )}
       </section>
+
+      {/* MODAL DE CONFIRMACIÓN PERSONALIZADO */}
+      {confirmModal.open && confirmModal.application && (
+        <div style={modalOverlayStyle} onClick={closeConfirmModal}>
+          <div style={modalBoxStyle} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+              <span
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '18px',
+                  background: confirmModal.type === 'approve' ? '#dcfce7' : '#fee2e2',
+                }}
+              >
+                {confirmModal.type === 'approve' ? '✅' : '⚠️'}
+              </span>
+              <h3 style={{ margin: 0, fontSize: '18px', color: '#111827' }}>
+                {confirmModal.type === 'approve'
+                  ? 'Confirmar aprobación'
+                  : 'Confirmar rechazo'}
+              </h3>
+            </div>
+
+            <p style={{ margin: '0 0 20px', fontSize: '14px', color: '#4b5563', lineHeight: '1.5' }}>
+              {confirmModal.type === 'approve' ? (
+                <>
+                  ¿Aprobar la solicitud de{' '}
+                  <strong>{confirmModal.application.nombre_entidad}</strong>? Se
+                  creará la entidad y su cuenta de acceso automáticamente.
+                </>
+              ) : (
+                <>
+                  ¿Rechazar la solicitud de{' '}
+                  <strong>{confirmModal.application.nombre_entidad}</strong>?
+                </>
+              )}
+            </p>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={closeConfirmModal}
+                style={{
+                  ...buttonStyle,
+                  background: '#f3f4f6',
+                  color: '#374151',
+                  border: '1px solid #d1d5db',
+                }}
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                onClick={executeConfirmAction}
+                style={{
+                  ...buttonStyle,
+                  background: confirmModal.type === 'approve' ? '#15803d' : '#b91c1c',
+                  color: '#fff',
+                }}
+              >
+                {confirmModal.type === 'approve' ? 'Sí, aprobar' : 'Sí, rechazar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -614,4 +700,26 @@ const cellStyle = {
   padding: '12px 10px',
   fontSize: '13px',
   verticalAlign: 'middle',
+};
+
+const modalOverlayStyle = {
+  position: 'fixed',
+  inset: 0,
+  backgroundColor: 'rgba(15, 23, 42, 0.55)',
+  backdropFilter: 'blur(3px)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '16px',
+  zIndex: 9999,
+};
+
+const modalBoxStyle = {
+  background: '#ffffff',
+  borderRadius: '14px',
+  padding: '24px',
+  width: '100%',
+  maxWidth: '430px',
+  boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+  border: '1px solid #e5e7eb',
 };
