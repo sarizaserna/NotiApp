@@ -43,7 +43,7 @@ export default function EntityApplication({ onNavigate, showToast }) {
       nombre_responsable: form.nombre_responsable.trim(),
       correo: form.correo.trim().toLowerCase(),
       telefono: form.telefono.trim(),
-      contrasena: form.contrasena,
+      password: form.contrasena,
     };
 
     try {
