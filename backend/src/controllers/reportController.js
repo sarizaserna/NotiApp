@@ -298,6 +298,7 @@ export const getReportHistory = async (req, res) => {
 
 
 
+
 // POST /api/reports
 // El ciudadano se toma exclusivamente del token, nunca del formulario.
 export const createReport = async (req, res) => {
@@ -375,6 +376,17 @@ export const createReport = async (req, res) => {
       });
     }
 
+    const titulos = {
+      hueco_malla_vial: 'Hueco / Malla Vial',
+      alumbrado_publico: 'Alumbrado Público',
+      semaforo_averiado: 'Semáforo Averiado',
+      parques_zonas_verdes: 'Parques y Zonas Verdes',
+      alcantarillado_fuga: 'Alcantarillado / Fuga de Agua'
+    };
+
+    const titulo = titulos[tipo];
+    const categoria = tipo;
+
     const codigo = obtenerCodigo();
     const urlImagen = `/uploads/${req.file.filename}`;
 
@@ -383,14 +395,17 @@ export const createReport = async (req, res) => {
         codigo,
         codigo_reporte,
         tipo,
+        categoria,
+        titulo,
         descripcion,
         ubicacion_texto,
+        direccion,
         latitud,
         longitud,
         url_imagen,
         ciudadano_id
       )
-      VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8)
+      VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING
         id,
         codigo,
@@ -414,7 +429,10 @@ export const createReport = async (req, res) => {
       [
         codigo,
         tipo,
+        categoria,
+        titulo,
         descripcion,
+        ubicacion,
         ubicacion,
         latitud,
         longitud,
@@ -427,6 +445,7 @@ export const createReport = async (req, res) => {
       message: 'Reporte creado correctamente.',
       report: formatearReporte(resultado.rows[0])
     });
+
   } catch (error) {
     console.error('Error creando reporte:', error.message);
 
@@ -447,6 +466,7 @@ export const createReport = async (req, res) => {
     });
   }
 };
+
 
 // PATCH /api/reports/:id/status
 // La ruta ya exige rol entidad o administrador.
