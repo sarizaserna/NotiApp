@@ -102,32 +102,6 @@ function Reports({ navigateTo, reports: parentReports = [], showToast }) {
     });
   }, [reportsList, search, status]);
 
-
-  const optimizeReport = async (report) => {
-    setAiLoading(true);
-    setAiResult("Analizando reporte con NotiBot IA...");
-
-    const repCode = report.codigo || report.id;
-    const repType = report.tipo || report.type;
-    const repLoc = report.ubicacionTexto || report.location;
-
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 900));
-
-      setAiResult(
-        `[Análisis IA del reporte ${repCode}]
-
-Prioridad estimada: Alta
-Diagnóstico: Se identifica una afectación de tipo "${repType}" en ${repLoc} que requiere inspección y validación en campo.
-
-Recomendación:
-Realizar visita técnica de cuadrilla en un plazo máximo de 48 horas para evaluar impacto vial.`
-      );
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
   const generateWorkPlan = async (report) => {
     setAiLoading(true);
     setAiResult("Generando plan técnico operativo...");
@@ -264,8 +238,6 @@ Ubicación: ${repLoc}
                     <Clock className="h-4 w-4 shrink-0 text-slate-400" />
                     <span>{reportDate}</span>
                   </div>
-
-
                 </div>
 
                 {/* Evidencia Multimedia (Video o Foto) */}
@@ -296,14 +268,6 @@ Ubicación: ${repLoc}
                     className="noti-btn noti-btn-secondary text-xs"
                   >
                     Ver detalle
-                  </button>
-
-                  <button
-                    onClick={() => optimizeReport(report)}
-                    className="noti-btn noti-btn-ai text-xs flex items-center gap-1"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    Analizar IA
                   </button>
 
                   <button
