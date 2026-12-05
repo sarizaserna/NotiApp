@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 
 export default function Header({ user = null, onLogout = () => {}, onNavigate = () => {} }) {
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -266,29 +267,71 @@ export default function Header({ user = null, onLogout = () => {}, onNavigate = 
         </div>
       )}
 
-      {/* MODAL DE CONFIRMACIÓN DE CERRAR SESIÓN */}
-      {showLogoutModal && (
-        <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0, 0, 0, 0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }}>
-          <div style={{ backgroundColor: "#ffffff", padding: "24px", borderRadius: "16px", maxWidth: "360px", width: "90%", textAlign: "center", boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)" }}>
-            <h3 style={{ fontSize: "18px", fontWeight: "bold", color: "#0f172a", marginBottom: "8px" }}>¿Cerrar Sesión?</h3>
-            <p style={{ fontSize: "14px", color: "#64748b", marginBottom: "20px" }}>¿Estás seguro de que deseas salir de tu cuenta NotiApp?</p>
-            <div style={{ display: "flex", gap: "12px", justifyContent: "center" }}>
-              <button
-                onClick={() => setShowLogoutModal(false)}
-                style={{ padding: "8px 16px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#475569", fontWeight: "600", cursor: "pointer" }}
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={confirmLogout}
-                style={{ padding: "8px 16px", borderRadius: "8px", border: "none", backgroundColor: "#ef4444", color: "#ffffff", fontWeight: "600", cursor: "pointer" }}
-              >
-                Sí, Cerrar Sesión
-              </button>
+      {/* MODAL DE CONFIRMACIÓN DE CERRAR SESIÓN (PORTAL AL BODY) */}
+      {showLogoutModal &&
+        createPortal(
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(0, 0, 0, 0.5)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 9999,
+            }}
+          >
+            <div
+              style={{
+                backgroundColor: "#ffffff",
+                padding: "24px",
+                borderRadius: "16px",
+                maxWidth: "360px",
+                width: "90%",
+                textAlign: "center",
+                boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)",
+              }}
+            >
+              <h3 style={{ fontSize: "18px", fontWeight: "bold", color: "#0f172a", marginBottom: "8px" }}>
+                ¿Cerrar Sesión?
+              </h3>
+              <p style={{ fontSize: "14px", color: "#64748b", marginBottom: "20px" }}>
+                ¿Estás seguro de que deseas salir de tu cuenta NotiApp?
+              </p>
+              <div style={{ display: "flex", gap: "12px", justifyContent: "center" }}>
+                <button
+                  onClick={() => setShowLogoutModal(false)}
+                  style={{
+                    padding: "8px 16px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    backgroundColor: "#ffffff",
+                    color: "#475569",
+                    fontWeight: "600",
+                    cursor: "pointer",
+                  }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={confirmLogout}
+                  style={{
+                    padding: "8px 16px",
+                    borderRadius: "8px",
+                    border: "none",
+                    backgroundColor: "#ef4444",
+                    color: "#ffffff",
+                    fontWeight: "600",
+                    cursor: "pointer",
+                  }}
+                >
+                  Sí, Cerrar Sesión
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }
