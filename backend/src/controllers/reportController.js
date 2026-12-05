@@ -392,20 +392,19 @@ export const createReport = async (req, res) => {
 
     const resultado = await pool.query(
       `INSERT INTO reportes (
-        codigo,
-        codigo_reporte,
-        tipo,
-        categoria,
-        titulo,
-        descripcion,
-        ubicacion_texto,
-        direccion,
-        latitud,
-        longitud,
-        url_imagen,
-        ciudadano_id
-      )
-      VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       codigo,
+       codigo_reporte,
+       tipo,
+       categoria,
+       titulo,
+       descripcion,
+       ubicacion_texto,
+       latitud,
+       longitud,
+       url_imagen,
+       ciudadano_id
+       )
+        VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       RETURNING
         id,
         codigo,
