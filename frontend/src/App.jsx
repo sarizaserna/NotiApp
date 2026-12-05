@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import Header from '../components/Header';
 import MainContent from '../components/MainContent';
@@ -88,8 +87,8 @@ export default function App() {
   const handleNavigate = (targetView) => {
     const role = getRole(user);
 
-    if (targetView === 'report' && !user) {
-      showToast('Debes iniciar sesión para crear reportes.', 'warning');
+    if ((targetView === 'report' || targetView === 'reports') && !user) {
+      showToast('Debes iniciar sesión para crear o consultar reportes.', 'warning');
       setCurrentView('login');
       return;
     }
@@ -249,7 +248,7 @@ export default function App() {
           />
         )}
 
-        {currentView === 'reports' && (
+        {currentView === 'reports' && user && (
           <Reports
             reports={reports}
             darkMode={darkMode}

@@ -12,12 +12,29 @@
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<style>
+  <style>
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       overflow-x: hidden;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    img, video, svg {
+      max-width: 100%;
+      height: auto;
+    }
+
+    @media (max-width: 768px) {
+      table {
+        display: block;
+        width: 100%;
+        overflow-x: auto;
+      }
     }
   </style>
 </head>
