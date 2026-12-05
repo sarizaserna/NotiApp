@@ -208,3 +208,13 @@ export const fetchReportHistory = async (reportId) => {
     'Error al consultar el historial del reporte'
   );
 };
+
+export const deleteReport = async (reportId) => {
+  return request(
+    `/reports/${encodeURIComponent(reportId)}`,
+    {
+      method: 'DELETE',
+    },
+    'No se pudo eliminar el reporte'
+  );
+};

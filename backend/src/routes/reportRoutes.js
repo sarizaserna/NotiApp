@@ -11,7 +11,8 @@ import {
   getEntityReports,
   getReportHistory,
   createReport,
-  updateReportStatus
+  updateReportStatus,
+  deleteReport
 } from '../controllers/reportController.js';
 
 
@@ -105,6 +106,13 @@ router.patch(
   verificarToken,
   permitirRoles('entidad', 'administrador'),
   updateReportStatus
+);
+//eliminar reporte: solo ciudadano que lo creó.
+router.delete(
+  '/:id',
+  verificarToken,
+  permitirRoles('ciudadano'),
+  deleteReport
 );
 
 export default router;

@@ -1,31 +1,46 @@
+
 import React, { useMemo, useState, useEffect } from "react";
 import {
   Search,
   Filter,
-  Sparkles,
   MapPin,
-  Clock,
-  Wrench,
+  Clock3,
   Loader2,
-  Video,
+  X,
+  Trash2,
   Image as ImageIcon,
-  User,
+  Video,
+  CalendarDays,
+  Tag,
+  ChevronDown,
+  FileText,
 } from "lucide-react";
-import { fetchReports } from "../services/api";
+
+import {
+  fetchReports,
+  fetchMyReports,
+  deleteReport,
+} from "../services/api";
+
 import ReportsMap from "./ReportsMap";
+import "./Reports.css";
 
-const BACKEND_URL = "http://localhost:5000";
+const BACKEND_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+)
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");
 
-function Reports({ navigateTo, reports: parentReports = [], showToast }) {
+function Reports({ reports: parentReports = [], showToast }) {
   const [reportsList, setReportsList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("Todos");
   const [selected, setSelected] = useState(null);
-  const [aiResult, setAiResult] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
+  const [myReportIds, setMyReportIds] = useState([]);
+  const [deletingReport, setDeletingReport] = useState(false);
 
-  // Obtener los reportes desde el backend al cargar el componente
+  // Cargar reportes
   useEffect(() => {
     let isMounted = true;
 
@@ -36,22 +51,26 @@ function Reports({ navigateTo, reports: parentReports = [], showToast }) {
         const data = await fetchReports();
 
         if (isMounted) {
-          setReportsList(
-            Array.isArray(data?.reports) ? data.reports : []
-          );
+          const reports = Array.isArray(data)
+            ? data
+            : Array.isArray(data?.reports)
+              ? data.reports
+              : [];
+
+          setReportsList(reports);
         }
       } catch (error) {
+        console.error("Error al cargar reportes:", error);
+
         if (isMounted) {
           setReportsList(
             Array.isArray(parentReports) ? parentReports : []
           );
 
-          if (showToast) {
-            showToast(
-              "No se pudieron cargar los reportes públicos.",
-              "error"
-            );
-          }
+          showToast?.(
+            "No se pudieron cargar los reportes.",
+            "error"
+          );
         }
       } finally {
         if (isMounted) setLoading(false);
@@ -65,327 +84,570 @@ function Reports({ navigateTo, reports: parentReports = [], showToast }) {
     };
   }, []);
 
-  // Helpers para manejar archivos multimedia (imágenes o videos)
+  // Identificar reportes del usuario conectado
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadMyReports = async () => {
+      if (!localStorage.getItem("token")) {
+        setMyReportIds([]);
+        return;
+      }
+
+      try {
+        const data = await fetchMyReports();
+
+        const ownReports = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.reports)
+            ? data.reports
+            : [];
+
+        if (isMounted) {
+          setMyReportIds(
+            ownReports.map((report) => String(report.id))
+          );
+        }
+      } catch (error) {
+        console.error(
+          "Error al consultar reportes propios:",
+          error
+        );
+
+        if (isMounted) setMyReportIds([]);
+      }
+    };
+
+    loadMyReports();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // URL de imágenes y videos
   const getMediaUrl = (url) => {
     if (!url) return null;
     if (url.startsWith("http")) return url;
-    return `${BACKEND_URL}${url}`;
+
+    return `${BACKEND_URL}${url.startsWith("/") ? "" : "/"}${url}`;
   };
 
   const isVideo = (url) => {
     if (!url) return false;
-    const cleanUrl = url.toLowerCase();
-    return cleanUrl.endsWith(".mp4") || cleanUrl.endsWith(".mov") || cleanUrl.endsWith(".webm");
+
+    const cleanUrl = url.toLowerCase().split("?")[0];
+
+    return (
+      cleanUrl.endsWith(".mp4") ||
+      cleanUrl.endsWith(".mov") ||
+      cleanUrl.endsWith(".webm")
+    );
   };
 
+  const getStatusLabel = (value) => {
+    return String(value || "pendiente")
+      .replace(/_/g, " ")
+      .toLowerCase();
+  };
+
+  const statusClass = (value) => {
+    const normalized = getStatusLabel(value);
+
+    if (normalized === "resuelto") {
+      return "report-status status-completed";
+    }
+
+    if (normalized === "en proceso") {
+      return "report-status status-progress";
+    }
+
+    if (normalized === "rechazado") {
+      return "report-status status-rejected";
+    }
+
+    if (normalized === "asignado") {
+      return "report-status status-assigned";
+    }
+
+    return "report-status status-pending";
+  };
+
+  const formatDate = (value) => {
+    if (!value) return "Fecha no disponible";
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return String(value);
+    }
+
+    return date.toLocaleDateString("es-CO", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  const getReportLocation = (report) => {
+    return (
+      report.ubicacionTexto ||
+      report.ubicacion_texto ||
+      report.direccion ||
+      report.location ||
+      "Ubicación no disponible"
+    );
+  };
+
+  const getReportDate = (report) => {
+    return (
+      report.creadoEn ||
+      report.created_at ||
+      report.date ||
+      null
+    );
+  };
+
+  // Búsqueda y filtros
   const filteredReports = useMemo(() => {
     return reportsList.filter((report) => {
-      const code = String(report.codigo || report.code || report.id || "");
-      const type = String(report.tipo || report.type || "");
-      const location = String(
-        report.ubicacion_texto || report.direccion || ""
+      const code = String(
+        report.codigo || report.code || report.id || ""
       );
-      const currentStatus = String(report.estado || report.status || "");
 
-      const searchText = search.toLowerCase();
+      const type = String(
+        report.tipo || report.type || ""
+      );
+
+      const location = getReportLocation(report);
+
+      const currentStatus = getStatusLabel(
+        report.estado || report.status
+      );
+
+      const searchText = search.toLowerCase().trim();
 
       const matchesSearch =
         code.toLowerCase().includes(searchText) ||
-        type.toLowerCase().includes(searchText) ||
+        type.toLowerCase().replace(/_/g, " ").includes(searchText) ||
         location.toLowerCase().includes(searchText);
 
       const matchesStatus =
         status === "Todos" ||
-        currentStatus.toLowerCase().replace("_", " ") === status.toLowerCase();
+        currentStatus === status.toLowerCase();
 
       return matchesSearch && matchesStatus;
     });
   }, [reportsList, search, status]);
 
-  const generateWorkPlan = async (report) => {
-    setAiLoading(true);
-    setAiResult("Generando plan técnico operativo...");
+  // Eliminar reporte propio
+  const handleDeleteReport = async (reportId) => {
+    if (deletingReport) return;
 
-    const repCode = report.codigo || report.id;
-    const repLoc = report.ubicacionTexto || report.location;
+    const confirmed = window.confirm(
+      "¿Estás seguro de que deseas eliminar este reporte? Esta acción no se puede deshacer."
+    );
+
+    if (!confirmed) return;
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 900));
+      setDeletingReport(true);
 
-      setAiResult(
-        `[PLAN DE TRABAJO TÉCNICO - ${repCode}]
+      await deleteReport(reportId);
 
-Ubicación: ${repLoc}
-
-1. Cierre preventivo / Señalización de seguridad vial.
-2. Inspección técnica de daños y valoración de materiales.
-3. Ejecución de cuadrilla para reparación o sustitución.
-4. Registro de evidencia fotográfica de cierre.
-5. Actualización de estado del radicado a "Resuelto".`
+      setReportsList((previous) =>
+        previous.filter(
+          (report) => String(report.id) !== String(reportId)
+        )
       );
+
+      setMyReportIds((previous) =>
+        previous.filter(
+          (id) => String(id) !== String(reportId)
+        )
+      );
+
+      setSelected(null);
+
+      showToast?.(
+        "Reporte eliminado correctamente.",
+        "success"
+      );
+    } catch (error) {
+      console.error("Error al eliminar reporte:", error);
+
+      if (showToast) {
+        showToast(
+          error.message || "No se pudo eliminar el reporte.",
+          "error"
+        );
+      } else {
+        window.alert(
+          error.message || "No se pudo eliminar el reporte."
+        );
+      }
     } finally {
-      setAiLoading(false);
+      setDeletingReport(false);
     }
   };
 
-  const statusClass = (value) => {
-    const val = (value || "").toLowerCase();
-    if (val === "resuelto") {
-      return "report-status status-completed";
-    }
-    if (val === "en proceso") {
-      return "report-status status-progress";
-    }
-    return "report-status status-pending";
+  // Detalle del reporte
+  const renderReportDetail = (report) => {
+    const reportCode =
+      report.codigo || report.code || report.id;
+
+    const reportType =
+      report.tipo || report.type || "No especificada";
+
+    const reportStatus =
+      report.estado || report.status || "pendiente";
+
+    const reportDescription =
+      report.descripcion ||
+      report.description ||
+      "Sin descripción disponible.";
+
+    const reportLocation = getReportLocation(report);
+    const reportDate = getReportDate(report);
+
+    const isMyReport = myReportIds.includes(
+      String(report.id)
+    );
+
+    return (
+      <section className="report-detail-panel">
+        <div className="report-detail-header">
+          <div>
+            <span className="report-detail-eyebrow">
+              Información del reporte
+            </span>
+
+            <h3>{reportCode}</h3>
+          </div>
+
+          <button
+            type="button"
+            className="report-close-button"
+            onClick={() => setSelected(null)}
+            aria-label="Cerrar detalle"
+          >
+            <X size={17} />
+          </button>
+        </div>
+
+        <div className="report-detail-grid">
+          <div className="report-detail-item">
+            <span className="report-detail-label">
+              <Tag size={14} />
+              Categoría
+            </span>
+
+            <strong>
+              {reportType.replace(/_/g, " ")}
+            </strong>
+          </div>
+
+          <div className="report-detail-item">
+            <span className="report-detail-label">
+              <Clock3 size={14} />
+              Estado
+            </span>
+
+            <span className={statusClass(reportStatus)}>
+              {getStatusLabel(reportStatus)}
+            </span>
+          </div>
+
+          <div className="report-detail-item report-detail-full">
+            <span className="report-detail-label">
+              <FileText size={14} />
+              Descripción
+            </span>
+
+            <p>{reportDescription}</p>
+          </div>
+
+          <div className="report-detail-item">
+            <span className="report-detail-label">
+              <MapPin size={14} />
+              Ubicación
+            </span>
+
+            <p>{reportLocation}</p>
+          </div>
+
+          <div className="report-detail-item">
+            <span className="report-detail-label">
+              <CalendarDays size={14} />
+              Fecha de radicado
+            </span>
+
+            <p>{formatDate(reportDate)}</p>
+          </div>
+
+          {report.prioridad && (
+            <div className="report-detail-item">
+              <span className="report-detail-label">
+                Prioridad
+              </span>
+
+              <p className="report-priority-value">
+                {report.prioridad}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {isMyReport && (
+          <div className="report-detail-actions">
+            <button
+              type="button"
+              className="report-delete-button"
+              onClick={() => handleDeleteReport(report.id)}
+              disabled={deletingReport}
+            >
+              {deletingReport ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Trash2 size={15} />
+              )}
+
+              {deletingReport
+                ? "Eliminando..."
+                : "Eliminar mi reporte"}
+            </button>
+          </div>
+        )}
+      </section>
+    );
   };
 
   return (
-    <div className="space-y-6">
-      {/* Encabezado */}
-      <div>
-        <h1 className="text-3xl font-black text-slate-900">
-          Consulta Pública de Reportes
-        </h1>
-        <p className="text-slate-500 mt-1">
-          Consulta el estado de los reportes de infraestructura registrados en NotiApp Bogotá.
-        </p>
+    <div className="reports-page">
+      <header className="reports-heading">
+        <div>
+          <span className="reports-eyebrow">
+            NOTIAPP BOGOTÁ
+          </span>
+
+          <h1>Consulta de reportes</h1>
+
+          <p>
+            Consulta la información y el estado de los reportes
+            registrados en la plataforma.
+          </p>
+        </div>
+
+        <div className="reports-total">
+          <FileText size={19} />
+          <div>
+            <strong>{filteredReports.length}</strong>
+            <span>reportes encontrados</span>
+          </div>
+        </div>
+      </header>
+
+      <div className="reports-map-container">
+        <ReportsMap reports={reportsList} />
       </div>
 
-      {/* MAPA INTERACTIVO DE PUNTOS ROJOS */}
-      <ReportsMap reports={reportsList} />
+      <section className="reports-filter-panel">
+        <div className="reports-search-box">
+          <Search size={17} />
 
-      {/* Filtros */}
-      <div className="noti-card p-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="noti-input pl-9"
-              placeholder="Buscar por código, tipo o dirección..."
-            />
-          </div>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por código, categoría o ubicación..."
+            aria-label="Buscar reportes"
+          />
+
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Limpiar búsqueda"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <div className="reports-status-filter">
+          <Filter size={16} />
 
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="noti-select"
+            aria-label="Filtrar por estado"
           >
-            <option value="Todos">Todos</option>
+            <option value="Todos">Todos los estados</option>
             <option value="Pendiente">Pendiente</option>
+            <option value="Asignado">Asignado</option>
             <option value="En proceso">En proceso</option>
             <option value="Resuelto">Resuelto</option>
+            <option value="Rechazado">Rechazado</option>
           </select>
 
-          <div className="flex items-center gap-2 text-sm text-slate-500 px-2">
-            <Filter className="h-4 w-4" />
-            {filteredReports.length} reportes encontrados
-          </div>
+          <ChevronDown size={15} />
         </div>
-      </div>
+      </section>
 
-      {/* Indicador de Carga */}
       {loading ? (
-        <div className="noti-card p-12 text-center flex flex-col items-center justify-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-          <p className="text-sm font-semibold text-slate-600">
-            Cargando reportes desde el servidor...
-          </p>
+        <div className="reports-loading">
+          <Loader2 size={30} className="animate-spin" />
+          <p>Cargando reportes...</p>
         </div>
       ) : (
-        /* Grilla de Reportes */
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {filteredReports.map((report) => {
-            const rawUrl = report.urlImagen || report.imageUrl || report.image || report.url_imagen;
-            const mediaUrl = getMediaUrl(rawUrl);
-            const esVideo = isVideo(mediaUrl);
-            const reportCode = report.codigo || report.code || report.id;
-            const reportType = (report.tipo || report.type || "Desconocido").replace(/_/g, " ");
-            const reportDesc = report.descripcion || report.description || "Sin descripción disponible.";
-            const reportLoc = report.ubicacionTexto || report.location || report.ubicacion_texto || "Bogotá, Colombia";
-            const reportStatus = report.estado || report.status || "pendiente";
-            const reportDate = report.creadoEn || report.date || report.created_at || "Reciente";
+        <section className="reports-list">
+          <div className="reports-list-heading">
+            <div>
+              <h2>Reportes registrados</h2>
+              <p>Selecciona un reporte para consultar sus detalles.</p>
+            </div>
 
-            return (
-              <article key={report.id || reportCode} className="report-card">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-slate-400 font-bold">
-                      {reportCode}
-                    </p>
-                    <h2 className="font-black text-lg text-slate-900 mt-1 uppercase">
-                      {reportType}
-                    </h2>
-                  </div>
+            <span>{filteredReports.length} resultados</span>
+          </div>
 
-                  <span className={statusClass(reportStatus)}>
-                    {reportStatus.toUpperCase()}
-                  </span>
-                </div>
+          {filteredReports.length > 0 ? (
+            filteredReports.map((report) => {
+              const rawUrl =
+                report.urlImagen ||
+                report.imageUrl ||
+                report.image ||
+                report.url_imagen;
 
-                <p className="text-sm text-slate-500 mt-3 line-clamp-3">
-                  {reportDesc}
-                </p>
+              const mediaUrl = getMediaUrl(rawUrl);
+              const hasVideo = isVideo(mediaUrl);
 
-                <div className="space-y-2 mt-4">
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <MapPin className="h-4 w-4 shrink-0 text-slate-400" />
-                    <span>{reportLoc}</span>
-                  </div>
+              const reportCode =
+                report.codigo || report.code || report.id;
 
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <Clock className="h-4 w-4 shrink-0 text-slate-400" />
-                    <span>{reportDate}</span>
-                  </div>
-                </div>
+              const reportType =
+                report.tipo ||
+                report.type ||
+                "Categoría no especificada";
 
-                {/* Evidencia Multimedia (Video o Foto) */}
-                {mediaUrl && (
-                  <div className="mt-3 rounded-lg overflow-hidden max-h-56 bg-slate-900 border border-slate-200">
-                    {esVideo ? (
-                      <video
-                        src={mediaUrl}
-                        controls
-                        className="w-full h-48 object-cover"
-                      />
-                    ) : (
-                      <img
-                        src={mediaUrl}
-                        alt={reportType}
-                        className="w-full h-48 object-cover"
-                      />
+              const reportDescription =
+                report.descripcion ||
+                report.description ||
+                "Sin descripción disponible.";
+
+              const reportStatus =
+                report.estado || report.status || "pendiente";
+
+              const reportDate = getReportDate(report);
+              const reportLocation = getReportLocation(report);
+
+              const isSelected =
+                selected &&
+                String(selected.id) === String(report.id);
+
+              return (
+                <article
+                  className={`report-list-entry ${
+                    isSelected ? "report-entry-selected" : ""
+                  }`}
+                  key={report.id || reportCode}
+                >
+                  <div className="report-list-card">
+                    <div className="report-list-content">
+                      <div className="report-list-top">
+                        <div className="report-code">
+                          <span>REPORTE</span>
+                          <strong>{reportCode}</strong>
+                        </div>
+
+                        <span className={statusClass(reportStatus)}>
+                          {getStatusLabel(reportStatus)}
+                        </span>
+                      </div>
+
+                      <h3 className="report-list-title">
+                        {reportType.replace(/_/g, " ")}
+                      </h3>
+
+                      <p className="report-list-description">
+                        {reportDescription}
+                      </p>
+
+                      <div className="report-list-meta">
+                        <span title={reportLocation}>
+                          <MapPin size={14} />
+                          {reportLocation}
+                        </span>
+
+                        <span>
+                          <CalendarDays size={14} />
+                          {formatDate(reportDate)}
+                        </span>
+                      </div>
+
+                      <div className="report-list-actions">
+                        <button
+                          type="button"
+                          className="report-detail-button"
+                          onClick={() =>
+                            setSelected(isSelected ? null : report)
+                          }
+                        >
+                          {isSelected ? "Cerrar detalle" : "Ver detalle"}
+                          <ChevronDown
+                            size={15}
+                            className={isSelected ? "chevron-open" : ""}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    {mediaUrl && (
+                      <div className="report-media-thumbnail">
+                        {hasVideo ? (
+                          <>
+                            <video
+                              src={mediaUrl}
+                              muted
+                              preload="metadata"
+                              playsInline
+                            />
+
+                            <span className="report-media-label">
+                              <Video size={13} />
+                              Video
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <img
+                              src={mediaUrl}
+                              alt={`Evidencia de ${reportType}`}
+                              loading="lazy"
+                            />
+
+                            <span className="report-media-label">
+                              <ImageIcon size={13} />
+                              Foto
+                            </span>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
 
-                <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100">
-                  <button
-                    onClick={() => {
-                      setSelected(report);
-                      setAiResult("");
-                    }}
-                    className="noti-btn noti-btn-secondary text-xs"
-                  >
-                    Ver detalle
-                  </button>
-
-                  <button
-                    onClick={() => generateWorkPlan(report)}
-                    className="noti-btn noti-btn-primary text-xs flex items-center gap-1"
-                  >
-                    <Wrench className="h-4 w-4" />
-                    Plan técnico
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Estado sin resultados */}
-      {!loading && filteredReports.length === 0 && (
-        <div className="noti-card p-10 text-center">
-          <Search className="h-10 w-10 text-slate-300 mx-auto" />
-          <h3 className="font-bold text-slate-700 mt-3">
-            No encontramos reportes
-          </h3>
-          <p className="text-sm text-slate-400 mt-1">
-            Intenta modificar los filtros de búsqueda.
-          </p>
-        </div>
-      )}
-
-      {/* Panel de Resultado IA */}
-      {aiResult && (
-        <section className="ai-panel p-5 bg-indigo-50/50 border border-indigo-100 rounded-2xl">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-indigo-600" />
-            <h2 className="ai-title font-bold text-indigo-900">
-              Resultado de Inteligencia Artificial NotiBot
-            </h2>
-          </div>
-
-          {aiLoading ? (
-            <div className="flex items-center gap-3 mt-4 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
-              Procesando información...
-            </div>
+                  {isSelected && renderReportDetail(report)}
+                </article>
+              );
+            })
           ) : (
-            <div className="ai-result whitespace-pre-line text-sm text-slate-700 mt-3 bg-white p-4 rounded-xl border border-indigo-100 shadow-sm">
-              {aiResult}
+            <div className="reports-empty">
+              <Search size={34} />
+              <h3>No encontramos reportes</h3>
+              <p>
+                Intenta cambiar el texto de búsqueda o los filtros.
+              </p>
             </div>
           )}
-        </section>
-      )}
-
-      {/* Modal / Sección de Detalle del Reporte */}
-      {selected && (
-        <section className="noti-card p-6 border-2 border-blue-100">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-400 font-medium">
-                Detalle del reporte
-              </p>
-              <h2 className="text-2xl font-black text-slate-900">
-                {selected.codigo || selected.code || selected.id}
-              </h2>
-            </div>
-
-            <button
-              onClick={() => setSelected(null)}
-              className="text-xs font-bold text-slate-400 hover:text-slate-700 bg-slate-100 px-3 py-1.5 rounded-lg transition-colors"
-            >
-              Cerrar
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
-            <div>
-              <p className="text-xs text-slate-400">Categoría</p>
-              <p className="font-bold mt-1 text-slate-800 uppercase">
-                {(selected.tipo || selected.type || "").replace(/_/g, " ")}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs text-slate-400">Estado</p>
-              <p className="font-bold mt-1 text-slate-800 uppercase">
-                {selected.estado || selected.status}
-              </p>
-            </div>
-
-            <div className="md:col-span-2">
-              <p className="text-xs text-slate-400">Descripción</p>
-              <p className="text-sm text-slate-600 mt-1">
-                {selected.descripcion || selected.description}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs text-slate-400">Ubicación</p>
-              <p className="text-sm text-slate-600 mt-1">
-                {selected.ubicacionTexto || selected.location || selected.ubicacion_texto}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-xs text-slate-400">Fecha de radicado</p>
-              <p className="text-sm text-slate-600 mt-1">
-                {selected.creadoEn || selected.date || selected.created_at}
-              </p>
-            </div>
-
-            {(selected.ciudadanoNombre || selected.ciudadano_nombre) && (
-              <div>
-                <p className="text-xs text-slate-400">Reportado por</p>
-                <p className="text-sm text-slate-600 mt-1">
-                  {selected.ciudadanoNombre || selected.ciudadano_nombre}
-                </p>
-              </div>
-            )}
-          </div>
         </section>
       )}
     </div>

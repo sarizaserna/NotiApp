@@ -6,9 +6,12 @@ export default function MainContent({ onNavigate, darkMode, setDarkMode }) {
       style={{
         minHeight: "calc(100vh - 64px)",
         width: "100%",
-        backgroundImage: darkMode
-          ? "linear-gradient(90deg, rgba(2, 6, 23, 0.88) 0%, rgba(15, 23, 42, 0.72) 55%, rgba(15, 23, 42, 0.55) 100%), url('/img/monserrate.jpg.jpg')"
-          : "linear-gradient(90deg, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.45) 55%, rgba(15, 23, 42, 0.25) 100%), url('/img/monserrate.jpg.jpg')",
+        backgroundImage: `linear-gradient(
+  90deg,
+  rgba(15, 23, 42, ${darkMode ? "0.78" : "0.55"}) 0%,
+  rgba(15, 23, 42, 0.30) 55%,
+  rgba(15, 23, 42, 0.20) 100%
+), url("${window.location.origin}/img/monserrate.jpg.jpg")`,
         backgroundSize: "cover",
         backgroundPosition: "center",
         backgroundRepeat: "no-repeat",

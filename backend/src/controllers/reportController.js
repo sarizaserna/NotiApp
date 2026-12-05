@@ -1,4 +1,4 @@
-// backend/src/controllers/reportController.js
+
 import pool from '../config/db.js';
 import crypto from 'crypto';
 
@@ -144,7 +144,6 @@ export const getMisReportes = async (req, res) => {
   }
 };
 
-
 // GET /api/reports/entity
 // Consulta exclusivamente los reportes asignados a la entidad del usuario.
 export const getEntityReports = async (req, res) => {
@@ -188,7 +187,7 @@ export const getEntityReports = async (req, res) => {
   }
 };
 
-
+// GET /api/reports/:id/history
 export const getReportHistory = async (req, res) => {
   try {
     const id = String(req.params.id || '').trim();
@@ -286,7 +285,6 @@ export const getReportHistory = async (req, res) => {
     return res.json({
       history: historial.rows
     });
-
   } catch (error) {
     console.error('Error consultando historial:', error.message);
 
@@ -296,11 +294,8 @@ export const getReportHistory = async (req, res) => {
   }
 };
 
-
-
-
 // POST /api/reports
-// El ciudadano se toma exclusivamente del token, nunca del formulario.
+// El ciudadano se toma exclusivamente del token.
 export const createReport = async (req, res) => {
   try {
     const tipo = obtenerTipo(
@@ -320,13 +315,15 @@ export const createReport = async (req, res) => {
     const latitudTexto = req.body.latitud ?? req.body.lat;
     const longitudTexto = req.body.longitud ?? req.body.lng;
 
-    const latitud = latitudTexto === undefined || latitudTexto === ''
-      ? null
-      : Number(latitudTexto);
+    const latitud =
+      latitudTexto === undefined || latitudTexto === ''
+        ? null
+        : Number(latitudTexto);
 
-    const longitud = longitudTexto === undefined || longitudTexto === ''
-      ? null
-      : Number(longitudTexto);
+    const longitud =
+      longitudTexto === undefined || longitudTexto === ''
+        ? null
+        : Number(longitudTexto);
 
     if (!TIPOS_PERMITIDOS.includes(tipo)) {
       return res.status(400).json({
@@ -392,19 +389,19 @@ export const createReport = async (req, res) => {
 
     const resultado = await pool.query(
       `INSERT INTO reportes (
-       codigo,
-       codigo_reporte,
-       tipo,
-       categoria,
-       titulo,
-       descripcion,
-       ubicacion_texto,
-       latitud,
-       longitud,
-       url_imagen,
-       ciudadano_id
-       )
-        VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        codigo,
+        codigo_reporte,
+        tipo,
+        categoria,
+        titulo,
+        descripcion,
+        ubicacion_texto,
+        latitud,
+        longitud,
+        url_imagen,
+        ciudadano_id
+      )
+      VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       RETURNING
         id,
         codigo,
@@ -432,7 +429,6 @@ export const createReport = async (req, res) => {
         titulo,
         descripcion,
         ubicacion,
-        ubicacion,
         latitud,
         longitud,
         urlImagen,
@@ -444,7 +440,6 @@ export const createReport = async (req, res) => {
       message: 'Reporte creado correctamente.',
       report: formatearReporte(resultado.rows[0])
     });
-
   } catch (error) {
     console.error('Error creando reporte:', error.message);
 
@@ -466,11 +461,7 @@ export const createReport = async (req, res) => {
   }
 };
 
-
 // PATCH /api/reports/:id/status
-// La ruta ya exige rol entidad o administrador.
-// Además, una entidad solo puede actualizar reportes de su entidad.
-
 export const updateReportStatus = async (req, res) => {
   const client = await pool.connect();
   let transaccionIniciada = false;
@@ -506,7 +497,6 @@ export const updateReportStatus = async (req, res) => {
       });
     }
 
-    // Consultar los permisos actuales del usuario.
     const usuarioActual = await client.query(
       `SELECT rol, entidad_id
        FROM usuarios
@@ -549,19 +539,12 @@ export const updateReportStatus = async (req, res) => {
     await client.query('BEGIN');
     transaccionIniciada = true;
 
-    // Identificar el reporte y bloquearlo durante la transacción.
     const esNumerico = /^\d+$/.test(id);
-
     const valores = [id];
 
-    let condicionIdentificador;
-
-    if (esNumerico) {
-      condicionIdentificador = 'id = $1';
-    } else {
-      condicionIdentificador =
-        '(codigo = $1 OR codigo_reporte = $1)';
-    }
+    const condicionIdentificador = esNumerico
+      ? 'id = $1'
+      : '(codigo = $1 OR codigo_reporte = $1)';
 
     let condicionEntidad = '';
 
@@ -590,7 +573,6 @@ export const updateReportStatus = async (req, res) => {
     const reporte = reporteActual.rows[0];
     const estadoAnterior = reporte.estado;
 
-    // Actualizar el reporte.
     const resultado = await client.query(
       `UPDATE reportes
        SET
@@ -627,7 +609,6 @@ export const updateReportStatus = async (req, res) => {
       ]
     );
 
-    // Registrar únicamente los cambios reales de estado.
     if (estadoAnterior !== estado) {
       await client.query(
         `INSERT INTO historial_estados_reporte (
@@ -656,7 +637,6 @@ export const updateReportStatus = async (req, res) => {
       message: 'Reporte actualizado correctamente y su historial fue registrado.',
       report: formatearReporte(resultado.rows[0])
     });
-
   } catch (error) {
     if (transaccionIniciada) {
       await client.query('ROLLBACK');
@@ -673,8 +653,124 @@ export const updateReportStatus = async (req, res) => {
     return res.status(500).json({
       message: 'No fue posible actualizar el reporte y su historial.'
     });
-
   } finally {
     client.release();
+  }
+};
+
+// DELETE /api/reports/:id
+// El ciudadano solo puede eliminar sus propios reportes pendientes.
+// No se elimina el historial ni los registros relacionados.
+export const deleteReport = async (req, res) => {
+  let client;
+
+  try {
+    client = await pool.connect();
+
+    const id = String(req.params.id || '').trim();
+    const userId = req.user.id;
+
+    if (!id || !/^\d+$/.test(id)) {
+      return res.status(400).json({
+        message: 'El identificador del reporte no es válido.'
+      });
+    }
+
+    await client.query('BEGIN');
+
+    // Verificar que la cuenta siga activa y tenga rol ciudadano.
+    const usuario = await client.query(
+      `SELECT rol
+       FROM usuarios
+       WHERE id = $1
+         AND estado = 'activo'
+       LIMIT 1`,
+      [userId]
+    );
+
+    if (
+      usuario.rowCount === 0 ||
+      usuario.rows[0].rol !== 'ciudadano' ||
+      req.user.rol !== 'ciudadano'
+    ) {
+      await client.query('ROLLBACK');
+
+      return res.status(403).json({
+        message: 'No tienes permisos para eliminar reportes.'
+      });
+    }
+
+    // Bloquear el reporte y verificar que pertenezca al ciudadano.
+    const reporte = await client.query(
+      `SELECT id, estado
+       FROM reportes
+       WHERE id = $1
+         AND ciudadano_id = $2
+       FOR UPDATE`,
+      [id, userId]
+    );
+
+    if (reporte.rowCount === 0) {
+      await client.query('ROLLBACK');
+
+      return res.status(404).json({
+        message: 'No se encontró un reporte tuyo con ese identificador.'
+      });
+    }
+
+    if (reporte.rows[0].estado !== 'pendiente') {
+      await client.query('ROLLBACK');
+
+      return res.status(409).json({
+        message: 'No puedes eliminar este reporte porque su gestión ya comenzó.'
+      });
+    }
+
+    // No se borran registros de historial ni órdenes de trabajo.
+    // Si existen relaciones que impiden eliminar el reporte,
+    // PostgreSQL rechazará la operación y se conservarán los datos.
+    const eliminacion = await client.query(
+      `DELETE FROM reportes
+       WHERE id = $1
+         AND ciudadano_id = $2
+         AND estado = 'pendiente'
+       RETURNING id`,
+      [id, userId]
+    );
+
+    if (eliminacion.rowCount === 0) {
+      await client.query('ROLLBACK');
+
+      return res.status(409).json({
+        message: 'El reporte ya no se encuentra disponible para eliminar.'
+      });
+    }
+
+    await client.query('COMMIT');
+
+    return res.json({
+      message: 'Reporte eliminado correctamente.',
+      id: eliminacion.rows[0].id
+    });
+  } catch (error) {
+    if (client) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
+
+    if (error.code === '23503') {
+      return res.status(409).json({
+        message: 'No se puede eliminar este reporte porque tiene registros relacionados. Su información se ha conservado.'
+      });
+    }
+
+    console.error('Error al eliminar reporte:', error.message);
+
+    return res.status(500).json({
+      message: 'Ocurrió un error al eliminar el reporte.'
+    });
+  } finally {
+    if (client) {
+      client.release();
+    }
   }
 };
